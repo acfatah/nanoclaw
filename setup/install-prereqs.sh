@@ -66,6 +66,15 @@ if [ ! -x "$CHROMIUM_BIN" ]; then
   echo "WARN: chromium binary not found at a usable path — agent-browser screenshots may fail."
 fi
 
+# Export the browser env BEFORE installing the global CLIs. agent-browser's
+# postinstall (and any bundled Playwright) otherwise downloads its own Chromium,
+# which hangs the cli-tools step. This mirrors the Dockerfile, which sets these
+# ENV vars before its equivalent install. (Also echoed in the summary for the
+# service environment, which the agent subprocesses need at runtime too.)
+export AGENT_BROWSER_EXECUTABLE_PATH="$CHROMIUM_BIN"
+export PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH="$CHROMIUM_BIN"
+export PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
+
 # --- Node 22 + pnpm ----------------------------------------------------------
 echo "STEP: node+pnpm"
 if ! command -v node >/dev/null 2>&1 || [ "$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)" -lt 20 ]; then
