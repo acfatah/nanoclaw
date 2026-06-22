@@ -106,6 +106,19 @@ export function getNodePath(): string {
   }
 }
 
+/**
+ * Absolute path to the `bun` binary — the host runtime (it runs src/index.ts
+ * directly, no build step). Falls back to the bare name so the generated
+ * service unit still works when `bun` is on PATH but not resolvable here.
+ */
+export function getBunPath(): string {
+  try {
+    return execSync('command -v bun', { encoding: 'utf-8' }).trim();
+  } catch {
+    return 'bun';
+  }
+}
+
 export function commandExists(name: string): boolean {
   try {
     execSync(`command -v ${name}`, { stdio: 'ignore' });

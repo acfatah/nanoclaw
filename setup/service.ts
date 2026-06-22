@@ -16,7 +16,7 @@ import { cleanupUnhealthyPeers } from './peer-cleanup.js';
 import {
   commandExists,
   getPlatform,
-  getNodePath,
+  getBunPath,
   getServiceManager,
   hasSystemd,
   isRoot,
@@ -27,31 +27,13 @@ import { emitStatus } from './status.js';
 export async function run(_args: string[]): Promise<void> {
   const projectRoot = process.cwd();
   const platform = getPlatform();
-  const nodePath = getNodePath();
+  const bunPath = getBunPath();
   const homeDir = os.homedir();
 
-  log.info('Setting up service', { platform, nodePath, projectRoot });
+  log.info('Setting up service', { platform, bunPath, projectRoot });
 
-  // Build first
-  log.info('Building TypeScript');
-  try {
-    execSync('pnpm run build', {
-      cwd: projectRoot,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    log.info('Build succeeded');
-  } catch {
-    log.error('Build failed');
-    emitStatus('SETUP_SERVICE', {
-      SERVICE_TYPE: 'unknown',
-      NODE_PATH: nodePath,
-      PROJECT_PATH: projectRoot,
-      STATUS: 'failed',
-      ERROR: 'build_failed',
-      LOG: 'logs/setup.log',
-    });
-    process.exit(1);
-  }
+  // No build step: the host runs on Bun, which executes src/index.ts directly
+  // (no tsc, no dist/).
 
   fs.mkdirSync(path.join(projectRoot, 'logs'), { recursive: true });
 
@@ -74,13 +56,13 @@ export async function run(_args: string[]): Promise<void> {
   }
 
   if (platform === 'macos') {
-    setupLaunchd(projectRoot, nodePath, homeDir);
+    setupLaunchd(projectRoot, bunPath, homeDir);
   } else if (platform === 'linux') {
-    setupLinux(projectRoot, nodePath, homeDir);
+    setupLinux(projectRoot, bunPath, homeDir);
   } else {
     emitStatus('SETUP_SERVICE', {
       SERVICE_TYPE: 'unknown',
-      NODE_PATH: nodePath,
+      BUN_PATH: bunPath,
       PROJECT_PATH: projectRoot,
       STATUS: 'failed',
       ERROR: 'unsupported_platform',
@@ -127,7 +109,7 @@ function installCliSymlink(projectRoot: string, homeDir: string): void {
 
 function setupLaunchd(
   projectRoot: string,
-  nodePath: string,
+  bunPath: string,
   homeDir: string,
 ): void {
   // Per-checkout service label so multiple NanoClaw installs can coexist
@@ -149,8 +131,9 @@ function setupLaunchd(
     <string>${label}</string>
     <key>ProgramArguments</key>
     <array>
-        <string>${nodePath}</string>
-        <string>${projectRoot}/dist/index.js</string>
+        <string>${bunPath}</string>
+        <string>run</string>
+        <string>${projectRoot}/src/index.ts</string>
     </array>
     <key>WorkingDirectory</key>
     <string>${projectRoot}</string>
@@ -213,7 +196,7 @@ function setupLaunchd(
   emitStatus('SETUP_SERVICE', {
     SERVICE_TYPE: 'launchd',
     SERVICE_LABEL: label,
-    NODE_PATH: nodePath,
+    BUN_PATH: bunPath,
     PROJECT_PATH: projectRoot,
     PLIST_PATH: plistPath,
     SERVICE_LOADED: serviceLoaded,
@@ -224,16 +207,16 @@ function setupLaunchd(
 
 function setupLinux(
   projectRoot: string,
-  nodePath: string,
+  bunPath: string,
   homeDir: string,
 ): void {
   const serviceManager = getServiceManager();
 
   if (serviceManager === 'systemd') {
-    setupSystemd(projectRoot, nodePath, homeDir);
+    setupSystemd(projectRoot, bunPath, homeDir);
   } else {
     // WSL without systemd or other Linux without systemd
-    setupNohupFallback(projectRoot, nodePath, homeDir);
+    setupNohupFallback(projectRoot, bunPath, homeDir);
   }
 }
 
@@ -243,7 +226,7 @@ function setupLinux(
  */
 function killOrphanedProcesses(projectRoot: string): void {
   try {
-    execSync(`pkill -f '${projectRoot}/dist/index\\.js' || true`, {
+    execSync(`pkill -f '${projectRoot}/src/index\\.ts' || true`, {
       stdio: 'ignore',
     });
     log.info('Stopped any orphaned nanoclaw processes');
@@ -281,7 +264,7 @@ function checkDockerGroupStale(): boolean {
 
 function setupSystemd(
   projectRoot: string,
-  nodePath: string,
+  bunPath: string,
   homeDir: string,
 ): void {
   const runningAsRoot = isRoot();
@@ -304,7 +287,7 @@ function setupSystemd(
       log.warn(
         'systemd user session not available — falling back to nohup wrapper',
       );
-      setupNohupFallback(projectRoot, nodePath, homeDir);
+      setupNohupFallback(projectRoot, bunPath, homeDir);
       return;
     }
     const unitDir = path.join(homeDir, '.config', 'systemd', 'user');
@@ -319,7 +302,7 @@ After=network.target
 
 [Service]
 Type=simple
-ExecStart=${nodePath} ${projectRoot}/dist/index.js
+ExecStart=${bunPath} run ${projectRoot}/src/index.ts
 WorkingDirectory=${projectRoot}
 Restart=always
 RestartSec=5
@@ -418,7 +401,7 @@ WantedBy=${runningAsRoot ? 'multi-user.target' : 'default.target'}`;
   emitStatus('SETUP_SERVICE', {
     SERVICE_TYPE: runningAsRoot ? 'systemd-system' : 'systemd-user',
     SERVICE_UNIT: unitName,
-    NODE_PATH: nodePath,
+    BUN_PATH: bunPath,
     PROJECT_PATH: projectRoot,
     UNIT_PATH: unitPath,
     SERVICE_LOADED: serviceLoaded,
@@ -431,7 +414,7 @@ WantedBy=${runningAsRoot ? 'multi-user.target' : 'default.target'}`;
 
 function setupNohupFallback(
   projectRoot: string,
-  nodePath: string,
+  bunPath: string,
   homeDir: string,
 ): void {
   log.warn('No systemd detected — generating nohup wrapper script');
@@ -459,7 +442,7 @@ function setupNohupFallback(
     'fi',
     '',
     'echo "Starting NanoClaw..."',
-    `nohup ${JSON.stringify(nodePath)} ${JSON.stringify(projectRoot + '/dist/index.js')} \\`,
+    `nohup ${JSON.stringify(bunPath)} run ${JSON.stringify(projectRoot + '/src/index.ts')} \\`,
     `  >> ${JSON.stringify(projectRoot + '/logs/nanoclaw.log')} \\`,
     `  2>> ${JSON.stringify(projectRoot + '/logs/nanoclaw.error.log')} &`,
     '',
@@ -474,7 +457,7 @@ function setupNohupFallback(
 
   emitStatus('SETUP_SERVICE', {
     SERVICE_TYPE: 'nohup',
-    NODE_PATH: nodePath,
+    BUN_PATH: bunPath,
     PROJECT_PATH: projectRoot,
     WRAPPER_PATH: wrapperPath,
     SERVICE_LOADED: false,
