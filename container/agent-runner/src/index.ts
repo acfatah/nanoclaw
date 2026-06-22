@@ -47,6 +47,20 @@ async function main(): Promise<void> {
 
   log(`Starting v2 agent-runner (provider: ${providerName})`);
 
+  // Auth diagnostic — there's no OneCLI proxy in the Docker-free build; the
+  // Claude provider authenticates via ANTHROPIC_API_KEY or a `claude /login`
+  // OAuth token under CLAUDE_CONFIG_DIR / HOME. Log which is present so a
+  // missing credential is obvious in the logs instead of a silent API failure.
+  if (providerName === 'claude') {
+    if (process.env.ANTHROPIC_API_KEY) {
+      log('Auth: ANTHROPIC_API_KEY present');
+    } else if (process.env.CLAUDE_CONFIG_DIR || process.env.HOME) {
+      log(`Auth: OAuth via ${process.env.CLAUDE_CONFIG_DIR ?? `${process.env.HOME}/.claude`}`);
+    } else {
+      log('Auth: none detected — set ANTHROPIC_API_KEY or run `claude /login`');
+    }
+  }
+
   // Runtime-generated system-prompt addendum: agent identity (name) plus
   // the live destinations map. Everything else (capabilities, per-module
   // instructions, per-channel formatting) is loaded by Claude Code from

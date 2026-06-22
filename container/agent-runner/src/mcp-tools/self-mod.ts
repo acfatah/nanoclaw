@@ -1,16 +1,16 @@
 /**
  * Self-modification MCP tools: install_packages, add_mcp_server.
  *
- * Both are fire-and-forget — the tool writes a system action row and returns
- * immediately. The host processes the request (including admin approval)
- * and notifies the agent via a chat message when complete. Admin approval
- * is approval to apply the change: `install_packages` auto-rebuilds the
- * per-agent image and restarts the container; `add_mcp_server` just
- * updates `container.json` and restarts (bun runs TS directly — no build
- * step needed for a pure MCP wiring change).
+ * `add_mcp_server` is fire-and-forget — it writes a system action row and
+ * returns immediately; the host processes the request (including admin
+ * approval) and notifies the agent via a chat message when complete. It just
+ * updates `container.json` and restarts (bun runs TS directly — no build step
+ * needed for a pure MCP wiring change).
  *
- * Package names are sanitized here at the tool boundary AND re-validated on
- * the host side (defense in depth).
+ * `install_packages` is DISABLED in the Docker-free build: there is no
+ * per-agent container image to rebuild, and the host is one shared environment.
+ * The tool stays registered (so the tool list / allowlist is stable) but is a
+ * graceful no-op that tells the agent to ask an operator.
  */
 import { writeMessageOut } from '../db/messages-out.js';
 import { registerTools } from './server.js';
@@ -32,49 +32,28 @@ function err(text: string) {
   return { content: [{ type: 'text' as const, text: `Error: ${text}` }], isError: true };
 }
 
-const APT_RE = /^[a-z0-9][a-z0-9._+-]*$/;
-const NPM_RE = /^(@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/;
-const MAX_PACKAGES = 20;
-
 export const installPackages: McpToolDefinition = {
   tool: {
     name: 'install_packages',
     description:
-      'Install apt and/or npm packages into YOUR per-agent container image. Requires admin approval; fire-and-forget. On approval, the image is rebuilt and the container is restarted automatically.',
+      '(Unavailable in the Docker-free build.) Previously installed apt/npm packages into a per-agent container image; there is no longer a per-agent image to rebuild. Ask an operator to install packages on the host and restart the group.',
     inputSchema: {
       type: 'object' as const,
       properties: {
-        apt: { type: 'array', items: { type: 'string' }, description: 'apt packages to install (names only, no version specs or flags)' },
-        npm: { type: 'array', items: { type: 'string' }, description: 'npm packages to install globally (names only, no version specs)' },
+        apt: { type: 'array', items: { type: 'string' }, description: 'apt packages (names only)' },
+        npm: { type: 'array', items: { type: 'string' }, description: 'npm packages (names only)' },
         reason: { type: 'string', description: 'Why these packages are needed' },
       },
     },
   },
-  async handler(args) {
-    const apt = (args.apt as string[]) || [];
-    const npm = (args.npm as string[]) || [];
-    if (apt.length === 0 && npm.length === 0) return err('At least one apt or npm package is required');
-    if (apt.length + npm.length > MAX_PACKAGES) return err(`Maximum ${MAX_PACKAGES} packages per request`);
-
-    const invalidApt = apt.find((p) => !APT_RE.test(p));
-    if (invalidApt) return err(`Invalid apt package name: "${invalidApt}". Only lowercase letters, digits, and ._+- allowed.`);
-    const invalidNpm = npm.find((p) => !NPM_RE.test(p));
-    if (invalidNpm) return err(`Invalid npm package name: "${invalidNpm}". No version specs or shell characters.`);
-
-    const requestId = generateId();
-    writeMessageOut({
-      id: requestId,
-      kind: 'system',
-      content: JSON.stringify({
-        action: 'install_packages',
-        apt,
-        npm,
-        reason: (args.reason as string) || '',
-      }),
-    });
-
-    log(`install_packages: ${requestId} → apt=[${apt.join(',')}] npm=[${npm.join(',')}]`);
-    return ok(`Package install request submitted. You will be notified when admin approves or rejects.`);
+  async handler() {
+    // No-op: no per-agent image exists in the Docker-free build. Return ok()
+    // (not err) so the SDK doesn't surface a tool error — just inform the agent.
+    return ok(
+      'Package self-install is unavailable in the Docker-free build: there is no per-agent ' +
+        'container image to rebuild. Ask an operator to install the apt/npm packages on the host, ' +
+        'then restart the group.',
+    );
   },
 };
 
