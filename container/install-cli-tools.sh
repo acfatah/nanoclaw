@@ -12,13 +12,19 @@
 set -eu
 
 MANIFEST="${1:-/tmp/cli-tools.json}"
+# npmrc target for the build-script opt-ins. Defaults to /root/.npmrc (the
+# Docker build runs as root, where that's the userconfig). A bare-metal host
+# install passes a dedicated file so it doesn't clobber the user's ~/.npmrc;
+# NPM_CONFIG_USERCONFIG points pnpm at it.
+NPMRC="${2:-/root/.npmrc}"
 
 # Write the per-tool only-built-dependencies opt-ins pnpm reads at install time.
 node -e '
   const tools = require(process.argv[1]);
   const optIns = tools.filter((t) => t.onlyBuilt).map((t) => "only-built-dependencies[]=" + t.name);
-  require("fs").writeFileSync("/root/.npmrc", optIns.join("\n") + (optIns.length ? "\n" : ""));
-' "$MANIFEST"
+  require("fs").writeFileSync(process.argv[2], optIns.join("\n") + (optIns.length ? "\n" : ""));
+' "$MANIFEST" "$NPMRC"
+export NPM_CONFIG_USERCONFIG="$NPMRC"
 
 # Install every tool, pinned. name@version specs never contain spaces, so the
 # unquoted expansion word-splits cleanly into positional args.
