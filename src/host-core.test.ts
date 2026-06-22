@@ -3,7 +3,7 @@
  * Tests routing, session creation, message writing, and delivery
  * without spawning actual containers.
  */
-import Database from 'better-sqlite3';
+import { Database, openDb } from './db/sqlite.js';
 import fs from 'fs';
 import path from 'path';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -94,7 +94,7 @@ describe('session manager', () => {
     // Verify inbound.db
     const inPath = inboundDbPath('ag-1', 'sess-test');
     expect(fs.existsSync(inPath)).toBe(true);
-    const inDb = new Database(inPath);
+    const inDb = openDb(inPath);
     const inTables = inDb.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as Array<{ name: string }>;
     expect(inTables.map((t) => t.name)).toContain('messages_in');
     expect(inTables.map((t) => t.name)).toContain('delivered');
@@ -103,7 +103,7 @@ describe('session manager', () => {
     // Verify outbound.db
     const outPath = outboundDbPath('ag-1', 'sess-test');
     expect(fs.existsSync(outPath)).toBe(true);
-    const outDb = new Database(outPath);
+    const outDb = openDb(outPath);
     const outTables = outDb.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as Array<{
       name: string;
     }>;
@@ -290,7 +290,7 @@ describe('session manager', () => {
 
     // Read from the inbound DB
     const dbPath = inboundDbPath('ag-1', session.id);
-    const db = new Database(dbPath);
+    const db = openDb(dbPath);
     const rows = db.prepare('SELECT * FROM messages_in').all() as Array<{
       id: string;
       kind: string;
@@ -415,7 +415,7 @@ describe('router', () => {
 
     // Verify message was written to inbound DB
     const dbPath = inboundDbPath('ag-1', session!.id);
-    const db = new Database(dbPath);
+    const db = openDb(dbPath);
     const rows = db.prepare('SELECT * FROM messages_in').all() as Array<{ id: string; content: string }>;
     db.close();
 
@@ -489,7 +489,7 @@ describe('router', () => {
     // Both should be in the same session
     const session = findSession('mg-1', null);
     const dbPath = inboundDbPath('ag-1', session!.id);
-    const db = new Database(dbPath);
+    const db = openDb(dbPath);
     const rows = db.prepare('SELECT * FROM messages_in ORDER BY timestamp').all();
     db.close();
 
@@ -566,7 +566,7 @@ describe('router', () => {
 
     const session = findSession('mg-1', null);
     expect(session).toBeDefined();
-    const db = new Database(inboundDbPath('ag-1', session!.id));
+    const db = openDb(inboundDbPath('ag-1', session!.id));
     const rows = db.prepare('SELECT id, trigger FROM messages_in').all() as Array<{
       id: string;
       trigger: number;
@@ -705,7 +705,7 @@ describe('router — channel instances', () => {
       expect(testerSessions[0].messaging_group_id).toBe('mg-tester');
       expect(getSessionsByAgentGroup('ag-1')).toHaveLength(0);
 
-      const tDb = new Database(inboundDbPath('ag-2', testerSessions[0].id));
+      const tDb = openDb(inboundDbPath('ag-2', testerSessions[0].id));
       const tRow = tDb.prepare('SELECT thread_id, content FROM messages_in').get() as {
         thread_id: string | null;
         content: string;
@@ -732,7 +732,7 @@ describe('router — channel instances', () => {
       const defaultSessions = getSessionsByAgentGroup('ag-1');
       expect(defaultSessions).toHaveLength(1);
       expect(defaultSessions[0].messaging_group_id).toBe('mg-default');
-      const dDb = new Database(inboundDbPath('ag-1', defaultSessions[0].id));
+      const dDb = openDb(inboundDbPath('ag-1', defaultSessions[0].id));
       const dRow = dDb.prepare('SELECT thread_id FROM messages_in').get() as { thread_id: string | null };
       dDb.close();
       expect(dRow.thread_id).toBe('thread-9');
@@ -823,7 +823,7 @@ describe('routing metadata preservation', () => {
     });
 
     const session = findSession('mg-1', null);
-    const db = new Database(inboundDbPath('ag-1', session!.id));
+    const db = openDb(inboundDbPath('ag-1', session!.id));
     const row = db
       .prepare('SELECT platform_id, channel_type, thread_id FROM messages_in WHERE id LIKE ?')
       .get('msg-r1%') as {
@@ -873,7 +873,7 @@ describe('routing metadata preservation', () => {
     for (const agId of ['ag-1', 'ag-2']) {
       const sessions = getSessionsByAgentGroup(agId);
       expect(sessions).toHaveLength(1);
-      const db = new Database(inboundDbPath(agId, sessions[0].id));
+      const db = openDb(inboundDbPath(agId, sessions[0].id));
       const row = db.prepare('SELECT platform_id, channel_type, thread_id FROM messages_in LIMIT 1').get() as {
         platform_id: string | null;
         channel_type: string | null;
@@ -909,7 +909,7 @@ describe('writeSessionRouting', () => {
     const { session } = resolveSession('ag-1', 'mg-1', null, 'shared');
     writeSessionRouting('ag-1', session.id);
 
-    const db = new Database(inboundDbPath('ag-1', session.id));
+    const db = openDb(inboundDbPath('ag-1', session.id));
     const row = db.prepare('SELECT channel_type, platform_id, thread_id FROM session_routing WHERE id = 1').get() as
       | {
           channel_type: string | null;
@@ -937,7 +937,7 @@ describe('writeSessionRouting', () => {
     const { session } = resolveSession('ag-1', null, null, 'agent-shared');
     writeSessionRouting('ag-1', session.id);
 
-    const db = new Database(inboundDbPath('ag-1', session.id));
+    const db = openDb(inboundDbPath('ag-1', session.id));
     const row = db.prepare('SELECT channel_type, platform_id, thread_id FROM session_routing WHERE id = 1').get() as
       | {
           channel_type: string | null;
@@ -974,7 +974,7 @@ describe('writeSessionRouting', () => {
     const { session } = resolveSession('ag-1', 'mg-1', 'thread-77', 'per-thread');
     writeSessionRouting('ag-1', session.id);
 
-    const db = new Database(inboundDbPath('ag-1', session.id));
+    const db = openDb(inboundDbPath('ag-1', session.id));
     const row = db.prepare('SELECT channel_type, platform_id, thread_id FROM session_routing WHERE id = 1').get() as
       | {
           channel_type: string | null;
@@ -1080,7 +1080,7 @@ describe('agent-to-agent routing', () => {
     const researcherSessions = getSessionsByAgentGroup('ag-researcher');
     expect(researcherSessions.length).toBeGreaterThanOrEqual(1);
 
-    const rDb = new Database(inboundDbPath('ag-researcher', researcherSessions[0].id));
+    const rDb = openDb(inboundDbPath('ag-researcher', researcherSessions[0].id));
     const rows = rDb.prepare('SELECT platform_id, channel_type, content FROM messages_in').all() as Array<{
       platform_id: string | null;
       channel_type: string | null;
@@ -1128,11 +1128,11 @@ describe('agent-to-agent routing', () => {
       researcherSession,
     );
 
-    const slackDb = new Database(inboundDbPath('ag-pa', paSlackSession.id));
+    const slackDb = openDb(inboundDbPath('ag-pa', paSlackSession.id));
     const slackA2a = slackDb.prepare("SELECT * FROM messages_in WHERE channel_type = 'agent'").all();
     slackDb.close();
 
-    const discordDb = new Database(inboundDbPath('ag-pa', paDiscordSession.id));
+    const discordDb = openDb(inboundDbPath('ag-pa', paDiscordSession.id));
     const discordA2a = discordDb.prepare("SELECT * FROM messages_in WHERE channel_type = 'agent'").all();
     discordDb.close();
 
@@ -1158,7 +1158,7 @@ describe('agent-to-agent routing', () => {
 
     writeSessionRouting('ag-researcher', researcherSessions[0].id);
 
-    const rDb = new Database(inboundDbPath('ag-researcher', researcherSessions[0].id));
+    const rDb = openDb(inboundDbPath('ag-researcher', researcherSessions[0].id));
     const routing = rDb.prepare('SELECT channel_type, platform_id FROM session_routing WHERE id = 1').get() as
       | {
           channel_type: string | null;
@@ -1197,7 +1197,7 @@ describe('delivery', () => {
 
     // Write a response to the outbound DB (simulating what the agent-runner does)
     const dbPath = outboundDbPath('ag-1', session.id);
-    const db = new Database(dbPath);
+    const db = openDb(dbPath);
     db.prepare(
       `INSERT INTO messages_out (id, timestamp, kind, platform_id, channel_type, content)
        VALUES ('out-1', datetime('now'), 'chat', 'chan-123', 'discord', ?)`,

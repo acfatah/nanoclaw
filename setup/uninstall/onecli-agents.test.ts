@@ -3,7 +3,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 
-import Database from 'better-sqlite3';
+import { Database, openDb } from '../../src/db/sqlite.js';
 
 import {
   listVaultAgents,
@@ -64,7 +64,7 @@ describe('readAgentGroupIds', () => {
 
   it('reads ids from a real DB', () => {
     const dbPath = path.join(tempDir, 'v2.db');
-    const db = new Database(dbPath);
+    const db = openDb(dbPath);
     db.exec('CREATE TABLE agent_groups (id TEXT PRIMARY KEY)');
     db.prepare('INSERT INTO agent_groups (id) VALUES (?)').run('ag-one');
     db.prepare('INSERT INTO agent_groups (id) VALUES (?)').run('ag-two');

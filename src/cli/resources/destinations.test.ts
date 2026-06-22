@@ -7,7 +7,7 @@
  * `caller: 'host'` after admin approval, so this test invokes dispatch
  * with the host caller — same code path as a real approval payload.
  */
-import Database from 'better-sqlite3';
+import { Database, openDb } from '../../db/sqlite.js';
 import fs from 'fs';
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 
@@ -37,7 +37,7 @@ function now(): string {
 }
 
 function readSessionDestinations(agentGroupId: string, sessionId: string) {
-  const db = new Database(inboundDbPath(agentGroupId, sessionId), { readonly: true });
+  const db = openDb(inboundDbPath(agentGroupId, sessionId), { readonly: true });
   const rows = db.prepare('SELECT name, type, agent_group_id FROM destinations ORDER BY name').all() as Array<{
     name: string;
     type: string;

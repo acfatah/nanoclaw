@@ -131,8 +131,8 @@ describe('migration 016 — wired legacy DB upgrade (the FK recreate arm)', () =
     expect(db.prepare("SELECT COUNT(*) AS c FROM sessions WHERE messaging_group_id = 'mg-1'").get()).toEqual({ c: 1 });
 
     // Full-DB FK integrity (FK enforcement was restored by the runner).
-    expect(db.pragma('foreign_key_check')).toEqual([]);
-    expect(db.pragma('foreign_keys', { simple: true })).toBe(1);
+    expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+    expect((db.prepare('PRAGMA foreign_keys').get() as { foreign_keys: number }).foreign_keys).toBe(1);
   });
 
   it('tolerates pre-existing FK orphans: the migration still applies (no boot crash-loop)', () => {
@@ -148,13 +148,13 @@ describe('migration 016 — wired legacy DB upgrade (the FK recreate arm)', () =
     // sqlite3 CLI ships with foreign_keys OFF, and operators are told to
     // poke v2.db when troubleshooting.
     db.prepare("INSERT INTO users (id, kind, created_at) VALUES ('slack:U1', 'slack', ?)").run(now());
-    db.pragma('foreign_keys = OFF');
+    db.exec('PRAGMA foreign_keys = OFF');
     db.prepare(
       `INSERT INTO user_dms (user_id, channel_type, messaging_group_id, resolved_at)
        VALUES ('slack:U1', 'slack', 'mg-deleted-via-cli', ?)`,
     ).run(now());
-    db.pragma('foreign_keys = ON');
-    expect(db.pragma('foreign_key_check')).toHaveLength(1);
+    db.exec('PRAGMA foreign_keys = ON');
+    expect(db.prepare('PRAGMA foreign_key_check').all()).toHaveLength(1);
 
     // 016 did not create this violation — it must still apply (the runner
     // diffs post-up violations against a pre-up snapshot and only throws
@@ -164,7 +164,7 @@ describe('migration 016 — wired legacy DB upgrade (the FK recreate arm)', () =
     expect(cols.some((c) => c.name === 'instance')).toBe(true);
 
     // The orphan is untouched: still present, still the only violation.
-    expect(db.pragma('foreign_key_check')).toHaveLength(1);
+    expect(db.prepare('PRAGMA foreign_key_check').all()).toHaveLength(1);
   });
 
   it('still rejects a migration that ITSELF introduces FK violations', () => {
@@ -188,7 +188,7 @@ describe('migration 016 — wired legacy DB upgrade (the FK recreate arm)', () =
 
     // Rolled back atomically: not recorded as applied, nothing committed.
     expect(db.prepare("SELECT 1 FROM schema_version WHERE name = 'test-rogue-fk-violation'").get()).toBeUndefined();
-    expect(db.pragma('foreign_key_check')).toEqual([]);
+    expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
   });
 
   it('is idempotent — re-running the full barrel is a no-op', () => {

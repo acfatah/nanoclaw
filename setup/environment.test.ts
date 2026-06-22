@@ -3,7 +3,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 
-import Database from 'better-sqlite3';
+import { Database, openDb } from '../src/db/sqlite.js';
 
 /**
  * Tests for the environment check step.
@@ -44,7 +44,7 @@ describe('detectRegisteredGroups', () => {
 
   it('returns false for an empty v2 central DB', async () => {
     const { detectRegisteredGroups } = await import('./environment.js');
-    const db = new Database(path.join(tempDir, 'data', 'v2.db'));
+    const db = openDb(path.join(tempDir, 'data', 'v2.db'));
     db.exec(`
       CREATE TABLE agent_groups (id TEXT PRIMARY KEY);
       CREATE TABLE messaging_group_agents (
@@ -60,7 +60,7 @@ describe('detectRegisteredGroups', () => {
 
   it('detects wired agent groups in the v2 central DB', async () => {
     const { detectRegisteredGroups } = await import('./environment.js');
-    const db = new Database(path.join(tempDir, 'data', 'v2.db'));
+    const db = openDb(path.join(tempDir, 'data', 'v2.db'));
     db.exec(`
       CREATE TABLE agent_groups (id TEXT PRIMARY KEY);
       CREATE TABLE messaging_group_agents (

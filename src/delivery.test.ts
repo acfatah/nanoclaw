@@ -8,7 +8,7 @@
  * INSERT OR IGNORE in markDelivered makes the DB write idempotent, but
  * the channel API has already fired twice → user sees the message twice.
  */
-import Database from 'better-sqlite3';
+import { Database, openDb } from './db/sqlite.js';
 import fs from 'fs';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
@@ -62,7 +62,7 @@ function seedAgentAndChannel(): void {
 }
 
 function insertOutbound(agentGroupId: string, sessionId: string, msgId: string): void {
-  const db = new Database(outboundDbPath(agentGroupId, sessionId));
+  const db = openDb(outboundDbPath(agentGroupId, sessionId));
   db.prepare(
     `INSERT INTO messages_out (id, timestamp, kind, platform_id, channel_type, content)
      VALUES (?, datetime('now'), 'chat', 'telegram:123', 'telegram', ?)`,
@@ -253,7 +253,7 @@ describe('deliverSessionMessages — instance resolution', () => {
     });
 
     const { session } = resolveSession('ag-1', 'mg-tester', null, 'shared');
-    const db = new Database(outboundDbPath('ag-1', session.id));
+    const db = openDb(outboundDbPath('ag-1', session.id));
     db.prepare(
       `INSERT INTO messages_out (id, timestamp, kind, platform_id, channel_type, content)
        VALUES ('out-inst', datetime('now'), 'chat', 'slack:C1', 'slack', ?)`,
@@ -309,7 +309,7 @@ describe('deliverSessionMessages — permission check', () => {
     const { session } = resolveSession('ag-1', 'mg-1', null, 'shared');
 
     // Insert an outbound message targeting mg-2 (discord) — not the origin chat
-    const outDb = new Database(outboundDbPath('ag-1', session.id));
+    const outDb = openDb(outboundDbPath('ag-1', session.id));
     outDb
       .prepare(
         `INSERT INTO messages_out (id, timestamp, kind, platform_id, channel_type, content)

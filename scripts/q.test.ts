@@ -4,7 +4,7 @@ import os from 'os';
 import path from 'path';
 import { spawnSync } from 'child_process';
 
-import Database from 'better-sqlite3';
+import { Database, openDb } from '../src/db/sqlite.js';
 
 /**
  * Smoke tests for the q.ts sqlite-CLI replacement wrapper.
@@ -23,7 +23,7 @@ describe('scripts/q.ts', () => {
   beforeEach(() => {
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'q-test-'));
     dbPath = path.join(tempDir, 'test.db');
-    const db = new Database(dbPath);
+    const db = openDb(dbPath);
     db.exec(`
       CREATE TABLE t (id INTEGER, name TEXT, note TEXT);
       INSERT INTO t (id, name, note) VALUES (1, 'alice', 'hi'), (2, 'bob', NULL);
@@ -35,8 +35,10 @@ describe('scripts/q.ts', () => {
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
+  // q.ts imports bun:sqlite, so it must run under Bun (process.execPath is the
+  // bun binary that runs this suite under vitest).
   function run(sql: string): { stdout: string; stderr: string; status: number } {
-    const r = spawnSync('pnpm', ['exec', 'tsx', Q, dbPath, sql], {
+    const r = spawnSync(process.execPath, [Q, dbPath, sql], {
       encoding: 'utf-8',
       cwd: path.resolve(__dirname, '..'),
     });
@@ -66,7 +68,7 @@ describe('scripts/q.ts', () => {
     expect(r.status).toBe(0);
     expect(r.stdout).toBe('');
 
-    const db = new Database(dbPath, { readonly: true });
+    const db = openDb(dbPath, { readonly: true });
     const row = db.prepare('SELECT name FROM t WHERE id = 3').get() as { name: string };
     db.close();
     expect(row.name).toBe('carol');
@@ -76,7 +78,7 @@ describe('scripts/q.ts', () => {
     const r = run("DELETE FROM t WHERE id = 1; INSERT INTO t (id, name) VALUES (9, 'zed');");
     expect(r.status).toBe(0);
 
-    const db = new Database(dbPath, { readonly: true });
+    const db = openDb(dbPath, { readonly: true });
     const ids = (db.prepare('SELECT id FROM t ORDER BY id').all() as { id: number }[]).map(
       (r) => r.id,
     );
@@ -89,14 +91,14 @@ describe('scripts/q.ts', () => {
     expect(r.status).toBe(0);
     expect(r.stdout).toBe('');
 
-    const db = new Database(dbPath, { readonly: true });
+    const db = openDb(dbPath, { readonly: true });
     const rows = db.prepare('SELECT name FROM t').all() as { name: string }[];
     db.close();
     expect(rows).toEqual([{ name: 'bob' }]);
   });
 
   it('exits 2 with usage when args are missing', () => {
-    const r = spawnSync('pnpm', ['exec', 'tsx', Q], {
+    const r = spawnSync(process.execPath, [Q], {
       encoding: 'utf-8',
       cwd: path.resolve(__dirname, '..'),
     });

@@ -1,4 +1,4 @@
-import Database from 'better-sqlite3';
+import { Database, openDb } from '../../db/sqlite.js';
 import fs from 'fs';
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 
@@ -43,7 +43,7 @@ function policyCount(): number {
 }
 
 function readInbound(agentGroupId: string, sessionId: string) {
-  const db = new Database(inboundDbPath(agentGroupId, sessionId), { readonly: true });
+  const db = openDb(inboundDbPath(agentGroupId, sessionId), { readonly: true });
   const rows = db.prepare('SELECT id, platform_id, content FROM messages_in ORDER BY seq').all() as Array<{
     id: string;
     platform_id: string | null;

@@ -8,7 +8,7 @@
  * open call reverts to the readonly form.
  */
 import fs from 'fs';
-import Database from 'better-sqlite3';
+import { Database, openDb } from './db/sqlite.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('./config.js', async () => {
@@ -23,7 +23,7 @@ const AG = 'ag-test';
 const SESS = 'sess-test';
 
 function readMessagesOut(): Array<{ id: string; seq: number; kind: string; content: string }> {
-  const db = new Database(outboundDbPath(AG, SESS), { readonly: true });
+  const db = openDb(outboundDbPath(AG, SESS), { readonly: true });
   try {
     return db.prepare('SELECT id, seq, kind, content FROM messages_out ORDER BY seq').all() as Array<{
       id: string;

@@ -1,4 +1,4 @@
-import Database from 'better-sqlite3';
+import { Database, openDb } from '../../db/sqlite.js';
 import fs from 'fs';
 import path from 'path';
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
@@ -29,7 +29,7 @@ function now(): string {
 }
 
 function readInbound(agentGroupId: string, sessionId: string) {
-  const db = new Database(inboundDbPath(agentGroupId, sessionId), { readonly: true });
+  const db = openDb(inboundDbPath(agentGroupId, sessionId), { readonly: true });
   const rows = db
     .prepare('SELECT id, platform_id, channel_type, content, source_session_id FROM messages_in ORDER BY seq')
     .all() as Array<{

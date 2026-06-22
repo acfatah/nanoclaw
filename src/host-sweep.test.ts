@@ -3,7 +3,7 @@
  * ACTION-ITEMS item 9. Lives on the pure helper `decideStuckAction` so we
  * don't have to mock the filesystem or the container runner.
  */
-import Database from 'better-sqlite3';
+import { Database, openDb } from './db/sqlite.js';
 import { describe, expect, it } from 'vitest';
 
 import { deleteOrphanProcessingClaims, getProcessingClaims } from './db/session-db.js';
@@ -167,8 +167,8 @@ describe('decideStuckAction', () => {
 // container, breaking the loop atomically.
 // ─────────────────────────────────────────────────────────────────────────────
 
-function makeSessionDbs(): { inDb: Database.Database; outDb: Database.Database } {
-  const inDb = new Database(':memory:');
+function makeSessionDbs(): { inDb: Database; outDb: Database } {
+  const inDb = openDb(':memory:');
   inDb.exec(`
     CREATE TABLE messages_in (
       id            TEXT PRIMARY KEY,
@@ -187,7 +187,7 @@ function makeSessionDbs(): { inDb: Database.Database; outDb: Database.Database }
       content       TEXT NOT NULL
     );
   `);
-  const outDb = new Database(':memory:');
+  const outDb = openDb(':memory:');
   outDb.exec(`
     CREATE TABLE processing_ack (
       message_id     TEXT PRIMARY KEY,

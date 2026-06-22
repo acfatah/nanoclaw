@@ -3,7 +3,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 
-import Database from 'better-sqlite3';
+import { Database, openDb } from '../../src/db/sqlite.js';
 
 import { getLaunchdLabel, getSystemdUnit } from '../../src/install-slug.js';
 import type { RunCommand } from './onecli-agents.js';
@@ -162,7 +162,7 @@ describe('scanInstall OneCLI agents', () => {
 
   it('splits mine vs orphans against the central DB', () => {
     fs.mkdirSync(path.join(root, 'data'));
-    const db = new Database(path.join(root, 'data', 'v2.db'));
+    const db = openDb(path.join(root, 'data', 'v2.db'));
     db.exec('CREATE TABLE agent_groups (id TEXT PRIMARY KEY)');
     db.prepare('INSERT INTO agent_groups (id) VALUES (?)').run('ag-mine');
     db.close();
@@ -189,7 +189,7 @@ describe('detectExistingInstall', () => {
 
   it('is true when the central DB exists', () => {
     fs.mkdirSync(path.join(root, 'data'));
-    const db = new Database(path.join(root, 'data', 'v2.db'));
+    const db = openDb(path.join(root, 'data', 'v2.db'));
     db.close();
     expect(detectExistingInstall(root)).toBe(true);
   });
