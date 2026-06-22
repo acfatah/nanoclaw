@@ -176,6 +176,19 @@ async function spawnContainer(session: Session): Promise<void> {
   });
 }
 
+/**
+ * Stop every running agent — called on graceful host shutdown. Without Docker
+ * the agents are child processes; under systemd's control-group KillMode they'd
+ * die with the host anyway, but nohup/launchd would orphan them, so stop them
+ * explicitly.
+ */
+export function stopAllAgents(): void {
+  for (const [sessionId, entry] of activeContainers) {
+    log.info('Stopping agent on shutdown', { sessionId });
+    stopProcess(entry.handle);
+  }
+}
+
 /** Kill the agent for a session (SIGTERM → grace → SIGKILL). */
 export function killContainer(sessionId: string, reason: string, onExit?: () => void): void {
   const entry = activeContainers.get(sessionId);

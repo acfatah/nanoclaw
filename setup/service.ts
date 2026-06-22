@@ -306,7 +306,9 @@ ExecStart=${bunPath} run ${projectRoot}/src/index.ts
 WorkingDirectory=${projectRoot}
 Restart=always
 RestartSec=5
-KillMode=process
+# Agent subprocesses are host children now (no Docker), so the whole cgroup —
+# host + every agent — should be torn down on stop/restart.
+KillMode=control-group
 Environment=HOME=${homeDir}
 Environment=PATH=/usr/local/bin:/usr/bin:/bin:${homeDir}/.local/bin
 StandardOutput=append:${projectRoot}/logs/nanoclaw.log
