@@ -4,7 +4,7 @@
  *
  * Usage: pnpm exec tsx scripts/test-v2-agent.ts
  */
-import Database from 'better-sqlite3';
+import { Database } from 'bun:sqlite';
 import fs from 'fs';
 
 const TEST_DIR = '/tmp/nanoclaw-v2-test';
@@ -16,7 +16,7 @@ fs.mkdirSync(TEST_DIR, { recursive: true });
 
 // Create session DB
 const db = new Database(DB_PATH);
-db.pragma('journal_mode = WAL');
+db.exec('PRAGMA journal_mode = WAL');
 db.exec(`
   CREATE TABLE messages_in (
     id TEXT PRIMARY KEY, kind TEXT NOT NULL, timestamp TEXT NOT NULL,

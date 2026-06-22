@@ -8,7 +8,7 @@
  *
  * Usage: pnpm exec tsx scripts/test-v2-host.ts
  */
-import Database from 'better-sqlite3';
+import { Database } from 'bun:sqlite';
 import fs from 'fs';
 import path from 'path';
 

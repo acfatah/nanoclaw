@@ -13,7 +13,7 @@
 import fs from 'fs';
 import path from 'path';
 
-import Database from 'better-sqlite3';
+import { Database } from 'bun:sqlite';
 
 import { DATA_DIR } from '../../src/config.js';
 import { initDb, closeDb } from '../../src/db/connection.js';
@@ -83,7 +83,7 @@ async function main(): Promise<void> {
   }
 
   // Read v1 tasks
-  const v1Db = new Database(v1DbPath, { readonly: true, fileMustExist: true });
+  const v1Db = new Database(v1DbPath, { readonly: true });
   const allTasks = v1Db.prepare('SELECT * FROM scheduled_tasks').all() as V1Task[];
   v1Db.close();
 

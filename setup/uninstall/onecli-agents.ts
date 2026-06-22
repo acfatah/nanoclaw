@@ -9,7 +9,7 @@
  */
 import fs from 'fs';
 
-import Database from 'better-sqlite3';
+import { Database } from 'bun:sqlite';
 
 export interface VaultAgent {
   /** Internal vault uuid — the only valid `onecli agents delete --id` value. */

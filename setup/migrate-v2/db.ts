@@ -13,7 +13,7 @@
 import fs from 'fs';
 import path from 'path';
 
-import Database from 'better-sqlite3';
+import { Database } from 'bun:sqlite';
 
 import { DATA_DIR } from '../../src/config.js';
 import { createAgentGroup, getAgentGroupByFolder } from '../../src/db/agent-groups.js';
@@ -60,7 +60,7 @@ async function main(): Promise<void> {
   }
 
   // Read v1 groups
-  const v1Db = new Database(v1DbPath, { readonly: true, fileMustExist: true });
+  const v1Db = new Database(v1DbPath, { readonly: true });
 
   // v1 schema varies — channel_name was a late addition. Query only the
   // columns we know exist in all v1 installs.

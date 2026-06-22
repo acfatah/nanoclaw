@@ -6,7 +6,7 @@
  *
  * Usage: pnpm exec tsx scripts/test-v2-channel-e2e.ts
  */
-import Database from 'better-sqlite3';
+import { Database } from 'bun:sqlite';
 import fs from 'fs';
 import path from 'path';
 

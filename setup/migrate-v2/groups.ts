@@ -14,7 +14,7 @@
 import fs from 'fs';
 import path from 'path';
 
-import Database from 'better-sqlite3';
+import { Database } from 'bun:sqlite';
 
 const SKIP_NAMES = new Set(['CLAUDE.md', 'logs', '.git', '.DS_Store', 'node_modules']);
 
@@ -72,7 +72,7 @@ function main(): void {
   const v1DbPath = path.join(v1Path, 'store', 'messages.db');
   const registeredFolders = new Set<string>();
   if (fs.existsSync(v1DbPath)) {
-    const v1Db = new Database(v1DbPath, { readonly: true, fileMustExist: true });
+    const v1Db = new Database(v1DbPath, { readonly: true });
     const rows = v1Db
       .prepare('SELECT folder, container_config FROM registered_groups')
       .all() as Array<{ folder: string; container_config: string | null }>;

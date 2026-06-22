@@ -2,56 +2,46 @@
  * scripts/q.ts — sqlite3 CLI replacement for skill SQL invocations.
  *
  * Usage:
- *   pnpm exec tsx scripts/q.ts <db-path> "<sql>"
+ *   bun scripts/q.ts <db-path> "<sql>"
  *
- * Uses better-sqlite3's stmt.reader property to distinguish queries
- * (SELECT / WITH...SELECT) from mutations. Queries print rows in
- * sqlite3 CLI default ("list") format — pipe-separated, no header —
- * so existing skill text reads identically. Mutations run via
- * stmt.run() (single statement) or db.exec() (compound).
+ * Classifies SQL by leading keyword: queries (SELECT / CTE / PRAGMA / EXPLAIN
+ * / VALUES) print rows in sqlite3 CLI default ("list") format — pipe-separated,
+ * no header — so existing skill text reads identically. Everything else is a
+ * mutation, run via db.exec() which also handles compound statements
+ * ("DELETE ...; INSERT ...;").
  *
- * Why this exists: setup/verify.ts:5 codifies that NanoClaw avoids
- * depending on the sqlite3 CLI binary; setup never installs or probes
- * for it. Skills that shell out to `sqlite3` therefore fail on hosts
- * where it isn't preinstalled (common on fresh Ubuntu — see #2191).
- * This wrapper preserves the skill-text shape (path then SQL string)
- * while routing through the better-sqlite3 dep that setup already
- * installs and verifies.
+ * Why this exists: setup/verify.ts codifies that NanoClaw avoids depending on
+ * the sqlite3 CLI binary; setup never installs or probes for it. Skills that
+ * shell out to `sqlite3` therefore fail on hosts where it isn't preinstalled
+ * (common on fresh Ubuntu — see #2191). This wrapper preserves the skill-text
+ * shape (path then SQL string) while routing through Bun's built-in bun:sqlite.
  */
-import Database from 'better-sqlite3';
+import { Database } from 'bun:sqlite';
 
 const [, , dbPath, sql] = process.argv;
 
 if (!dbPath || sql === undefined) {
-  console.error('Usage: pnpm exec tsx scripts/q.ts <db-path> "<sql>"');
+  console.error('Usage: bun scripts/q.ts <db-path> "<sql>"');
   process.exit(2);
 }
 
+// bun:sqlite has no better-sqlite3 `stmt.reader`; classify by leading keyword.
+const isQuery = /^\s*(SELECT|WITH|PRAGMA|EXPLAIN|VALUES)\b/i.test(sql);
+
 const db = new Database(dbPath);
 try {
-  try {
-    const stmt = db.prepare(sql);
-    if (stmt.reader) {
-      const rows = stmt.all() as Record<string, unknown>[];
-      for (const row of rows) {
-        console.log(
-          Object.values(row)
-            .map((v) => (v === null ? '' : String(v)))
-            .join('|'),
-        );
-      }
-    } else {
-      stmt.run();
+  if (isQuery) {
+    const rows = db.prepare(sql).all() as Record<string, unknown>[];
+    for (const row of rows) {
+      console.log(
+        Object.values(row)
+          .map((v) => (v === null ? '' : String(v)))
+          .join('|'),
+      );
     }
-  } catch (e: unknown) {
-    // better-sqlite3 throws on compound statements ("contains more than
-    // one statement"). Compound SQL in skills is always mutations
-    // (e.g. "DELETE ...; INSERT ...;"), so fall back to db.exec().
-    if (e instanceof Error && /more than one statement/i.test(e.message)) {
-      db.exec(sql);
-    } else {
-      throw e;
-    }
+  } else {
+    // db.exec() runs single and compound mutations.
+    db.exec(sql);
   }
 } finally {
   db.close();

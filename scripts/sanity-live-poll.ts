@@ -28,7 +28,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { mkdirSync, rmSync } from "node:fs";
-import Database from "better-sqlite3";
+import { Database } from 'bun:sqlite';
 
 const dbDir = join("/tmp", `nanoclaw-live-${Date.now()}`);
 mkdirSync(dbDir, { recursive: true });
@@ -43,8 +43,8 @@ for (const journalMode of ["DELETE", "WAL"]) {
   rmSync(dbPath + "-journal", { force: true });
 
   const db = new Database(dbPath);
-  db.pragma(`journal_mode = ${journalMode}`);
-  db.pragma("synchronous = FULL");
+  db.exec(`PRAGMA journal_mode = ${journalMode}`);
+  db.exec("PRAGMA synchronous = FULL");
   db.exec("CREATE TABLE msgs (seq INTEGER PRIMARY KEY, content TEXT)");
   db.close();
 
@@ -77,8 +77,8 @@ for (const journalMode of ["DELETE", "WAL"]) {
   // Host opens, writes, CLOSES each time (matches production session-manager pattern)
   for (let i = 1; i <= 8; i++) {
     const h = new Database(dbPath);
-    h.pragma(`journal_mode = ${journalMode}`);
-    h.pragma("synchronous = FULL");
+    h.exec(`PRAGMA journal_mode = ${journalMode}`);
+    h.exec("PRAGMA synchronous = FULL");
     h.prepare("INSERT INTO msgs (seq, content) VALUES (?, ?)").run(i, `msg-${i}`);
     h.close();
     console.log(`  [host] wrote+closed seq=${i} t=${Date.now() % 100000}`);
