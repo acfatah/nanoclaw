@@ -2,6 +2,8 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
+import { AGENT_DIR } from './paths.js';
+
 /**
  * Create the agent's persistent memory scaffold, container-side, at boot.
  *
@@ -21,7 +23,7 @@ import { fileURLToPath } from 'url';
  */
 const TEMPLATES_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'memory-templates');
 
-export function ensureMemoryScaffold(baseDir = '/workspace/agent'): void {
+export function ensureMemoryScaffold(baseDir = AGENT_DIR): void {
   const memoryDir = path.join(baseDir, 'memory');
   const systemDir = path.join(memoryDir, 'system');
 

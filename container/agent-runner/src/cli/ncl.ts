@@ -29,8 +29,11 @@ type ResponseFrame =
 // Paths
 // ---------------------------------------------------------------------------
 
-const INBOUND_DB = '/workspace/inbound.db';
-const OUTBOUND_DB = '/workspace/outbound.db';
+// Self-contained (no imports from agent-runner), so the workspace dir is read
+// inline rather than from paths.ts. Mirrors the NANOCLAW_WORKSPACE_DIR contract.
+const WORKSPACE_DIR = process.env.NANOCLAW_WORKSPACE_DIR ?? '/workspace';
+const INBOUND_DB = `${WORKSPACE_DIR}/inbound.db`;
+const OUTBOUND_DB = `${WORKSPACE_DIR}/outbound.db`;
 
 // ---------------------------------------------------------------------------
 // DB transport
