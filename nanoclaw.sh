@@ -105,21 +105,17 @@ write_bootstrap_entry() {
   local status=$1 dur=$2 raw=$3
   local ts
   ts=$(ts_utc)
-  local platform is_wsl node_version deps_ok native_ok has_build_tools
+  local platform is_wsl node_version deps_ok
   platform=$(grep_field PLATFORM "$raw")
   is_wsl=$(grep_field IS_WSL "$raw")
   node_version=$(grep_field NODE_VERSION "$raw" | head -1)
   deps_ok=$(grep_field DEPS_OK "$raw")
-  native_ok=$(grep_field NATIVE_OK "$raw")
-  has_build_tools=$(grep_field HAS_BUILD_TOOLS "$raw")
   {
     echo "=== [${ts}] bootstrap [${dur}s] → ${status} ==="
     [ -n "$platform" ]        && echo "  platform: ${platform}"
     [ -n "$is_wsl" ]          && echo "  is_wsl: ${is_wsl}"
     [ -n "$node_version" ]    && echo "  node_version: ${node_version}"
     [ -n "$deps_ok" ]         && echo "  deps_ok: ${deps_ok}"
-    [ -n "$native_ok" ]       && echo "  native_ok: ${native_ok}"
-    [ -n "$has_build_tools" ] && echo "  has_build_tools: ${has_build_tools}"
     # Emit the raw path relative to PROJECT_ROOT so the progression log
      # is portable and matches the TS-side format (logs/setup-steps/NN-…).
     echo "  raw: ${raw#${PROJECT_ROOT}/}"

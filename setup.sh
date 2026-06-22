@@ -71,7 +71,6 @@ check_node() {
 
 install_deps() {
   DEPS_OK="false"
-  NATIVE_OK="false"
 
   if [ "$NODE_OK" = "false" ]; then
     log "Skipping pnpm install — Node not available"
@@ -148,32 +147,8 @@ install_deps() {
     return
   fi
 
-  # Verify native module (better-sqlite3)
-  log "Verifying native modules"
-  if node -e "require('better-sqlite3')" >> "$LOG_FILE" 2>&1; then
-    NATIVE_OK="true"
-    log "better-sqlite3 loads OK"
-  else
-    log "better-sqlite3 failed to load"
-  fi
-}
-
-# --- Build tools check ---
-
-check_build_tools() {
-  HAS_BUILD_TOOLS="false"
-
-  if [ "$PLATFORM" = "macos" ]; then
-    if xcode-select -p >/dev/null 2>&1; then
-      HAS_BUILD_TOOLS="true"
-    fi
-  elif [ "$PLATFORM" = "linux" ]; then
-    if command -v gcc >/dev/null 2>&1 && command -v make >/dev/null 2>&1; then
-      HAS_BUILD_TOOLS="true"
-    fi
-  fi
-
-  log "Build tools: $HAS_BUILD_TOOLS"
+  # No native-module verification: the host uses Bun's built-in bun:sqlite,
+  # so there's no compiled addon to load (and no gcc/make/Xcode required).
 }
 
 # --- Main ---
@@ -194,7 +169,6 @@ if [ "$NODE_OK" = "false" ]; then
   fi
 fi
 install_deps
-check_build_tools
 
 # Emit status block
 STATUS="success"
@@ -202,8 +176,6 @@ if [ "$NODE_OK" = "false" ]; then
   STATUS="node_missing"
 elif [ "$DEPS_OK" = "false" ]; then
   STATUS="deps_failed"
-elif [ "$NATIVE_OK" = "false" ]; then
-  STATUS="native_failed"
 fi
 
 # Anonymous setup start event (non-blocking, best-effort). Uses the
@@ -217,8 +189,6 @@ ph_event setup_start \
   is_root="$IS_ROOT" \
   node_version="$NODE_VERSION" \
   deps_ok="$DEPS_OK" \
-  native_ok="$NATIVE_OK" \
-  has_build_tools="$HAS_BUILD_TOOLS" \
   status="$STATUS"
 
 cat <<EOF
@@ -230,8 +200,6 @@ NODE_VERSION: $NODE_VERSION
 NODE_OK: $NODE_OK
 NODE_PATH: ${NODE_PATH_FOUND:-not_found}
 DEPS_OK: $DEPS_OK
-NATIVE_OK: $NATIVE_OK
-HAS_BUILD_TOOLS: $HAS_BUILD_TOOLS
 STATUS: $STATUS
 LOG: logs/setup.log
 === END ===
@@ -242,6 +210,6 @@ log "=== Bootstrap completed: $STATUS ==="
 if [ "$NODE_OK" = "false" ]; then
   exit 2
 fi
-if [ "$DEPS_OK" = "false" ] || [ "$NATIVE_OK" = "false" ]; then
+if [ "$DEPS_OK" = "false" ]; then
   exit 1
 fi
