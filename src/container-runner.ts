@@ -5,21 +5,11 @@
  * (see process-runner.ts). The runner reads real host paths from env (the
  * NANOCLAW_* contract) and polls the session DB. No containers, no bind mounts.
  */
-import { execSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 
-import {
-  CONTAINER_IMAGE,
-  CONTAINER_IMAGE_BASE,
-  DATA_DIR,
-  GROUPS_DIR,
-  TIMEZONE,
-  resolveClaudeExecutable,
-} from './config.js';
+import { DATA_DIR, GROUPS_DIR, TIMEZONE, resolveClaudeExecutable } from './config.js';
 import { materializeContainerJson } from './container-config.js';
-import { getContainerConfig, updateContainerConfigScalars } from './db/container-configs.js';
-import { CONTAINER_RUNTIME_BIN } from './container-runtime.js';
 import { composeGroupClaudeMd } from './claude-md-compose.js';
 import { getAgentGroup } from './db/agent-groups.js';
 import { getDb, hasTable } from './db/connection.js';
@@ -410,52 +400,5 @@ function selectedSkillNames(containerConfig: import('./container-config.js').Con
     : [];
 }
 
-/**
- * Build a per-agent-group Docker image with custom packages.
- *
- * @deprecated Docker-free build: this is dead once the package self-mod flow is
- * removed (it still references the legacy Docker image build). Retained only
- * until the cleanup commit removes its callers.
- */
-export async function buildAgentGroupImage(agentGroupId: string): Promise<void> {
-  const agentGroup = getAgentGroup(agentGroupId);
-  if (!agentGroup) throw new Error('Agent group not found');
-
-  const configRow = getContainerConfig(agentGroup.id);
-  if (!configRow) throw new Error('Container config not found');
-  const aptPackages = JSON.parse(configRow.packages_apt) as string[];
-  const npmPackages = JSON.parse(configRow.packages_npm) as string[];
-  if (aptPackages.length === 0 && npmPackages.length === 0) {
-    throw new Error('No packages to install. Use install_packages first.');
-  }
-
-  let dockerfile = `FROM ${CONTAINER_IMAGE}\nUSER root\n`;
-  if (aptPackages.length > 0) {
-    dockerfile += `RUN apt-get update && apt-get install -y ${aptPackages.join(' ')} && rm -rf /var/lib/apt/lists/*\n`;
-  }
-  if (npmPackages.length > 0) {
-    const allowlist = npmPackages.map((p) => `echo 'only-built-dependencies[]=${p}' >> /root/.npmrc`).join(' && ');
-    dockerfile += `RUN ${allowlist} && pnpm install -g ${npmPackages.join(' ')}\n`;
-  }
-  dockerfile += 'USER node\n';
-
-  const imageTag = `${CONTAINER_IMAGE_BASE}:${agentGroupId}`;
-
-  log.info('Building per-agent-group image', { agentGroupId, imageTag, apt: aptPackages, npm: npmPackages });
-
-  const tmpDockerfile = path.join(DATA_DIR, `Dockerfile.${agentGroupId}`);
-  fs.writeFileSync(tmpDockerfile, dockerfile);
-  try {
-    execSync(`${CONTAINER_RUNTIME_BIN} build -t ${imageTag} -f ${tmpDockerfile} .`, {
-      cwd: DATA_DIR,
-      stdio: 'pipe',
-      timeout: 900_000,
-    });
-  } finally {
-    fs.unlinkSync(tmpDockerfile);
-  }
-
-  updateContainerConfigScalars(agentGroup.id, { image_tag: imageTag });
-
-  log.info('Per-agent-group image built', { agentGroupId, imageTag });
-}
+// (Per-agent-group Docker image builds removed — no images in the Docker-free
+// build. Package self-mod is disabled; see src/modules/self-mod/apply.ts.)

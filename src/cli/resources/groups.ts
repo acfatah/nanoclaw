@@ -1,5 +1,5 @@
 import type { McpServerConfig } from '../../container-config.js';
-import { buildAgentGroupImage, killContainer, wakeContainer } from '../../container-runner.js';
+import { killContainer, wakeContainer } from '../../container-runner.js';
 import { restartAgentGroupContainers } from '../../container-restart.js';
 import { getDb, hasTable } from '../../db/connection.js';
 import { getSession } from '../../db/sessions.js';
@@ -152,18 +152,16 @@ registerResource({
     restart: {
       access: 'approval',
       description:
-        'Restart containers for a group. Use --id <group-id> [--rebuild] [--message <text>]. ' +
+        'Restart the agent for a group. Use --id <group-id> [--message <text>]. ' +
         'From inside a container, --id is auto-filled and only the calling session is restarted. ' +
-        '--rebuild rebuilds the container image first (required for package changes). ' +
-        '--message sets an on-wake instruction for the fresh container to act on when it starts — ' +
+        '--message sets an on-wake instruction for the fresh agent to act on when it starts — ' +
         'use this when you need to continue after the restart (e.g. verify a new tool works, notify the user). ' +
-        'Without --message, the container stops and only starts again on the next user message.',
+        'Without --message, the agent stops and only starts again on the next user message.',
       handler: async (args, ctx) => {
         const id = (args.id as string) || (ctx.caller === 'agent' ? ctx.agentGroupId : undefined);
         if (!id) throw new Error('--id is required');
-        if (args.rebuild) {
-          await buildAgentGroupImage(id);
-        }
+        // --rebuild is accepted for back-compat but is a no-op: there is no
+        // per-agent image to rebuild in the Docker-free build.
         const message = args.message as string | undefined;
 
         // From an agent: scope to the calling session only

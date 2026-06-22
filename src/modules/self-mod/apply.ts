@@ -10,7 +10,7 @@
  * install_packages: update DB + rebuild image + kill container + on_wake.
  * add_mcp_server: update DB + kill container + on_wake.
  */
-import { buildAgentGroupImage, killContainer, wakeContainer } from '../../container-runner.js';
+import { killContainer, wakeContainer } from '../../container-runner.js';
 import { getAgentGroup } from '../../db/agent-groups.js';
 import { getContainerConfig, updateContainerConfigJson } from '../../db/container-configs.js';
 import { getSession } from '../../db/sessions.js';
@@ -19,67 +19,18 @@ import { log } from '../../log.js';
 import { writeSessionMessage } from '../../session-manager.js';
 import type { ApprovalHandler } from '../approvals/index.js';
 
-export const applyInstallPackages: ApprovalHandler = async ({ session, payload, userId, notify }) => {
-  const agentGroup = getAgentGroup(session.agent_group_id);
-  if (!agentGroup) {
-    notify('install_packages approved but agent group missing.');
-    return;
-  }
-
-  const configRow = getContainerConfig(agentGroup.id);
-  if (!configRow) {
-    notify('install_packages approved but container config missing.');
-    return;
-  }
-
-  // Append new packages to existing lists in the DB (deduplicated)
-  if (payload.apt) {
-    const existing = JSON.parse(configRow.packages_apt) as string[];
-    for (const pkg of payload.apt as string[]) {
-      if (!existing.includes(pkg)) existing.push(pkg);
-    }
-    updateContainerConfigJson(agentGroup.id, 'packages_apt', existing);
-  }
-  if (payload.npm) {
-    const existing = JSON.parse(configRow.packages_npm) as string[];
-    for (const pkg of payload.npm as string[]) {
-      if (!existing.includes(pkg)) existing.push(pkg);
-    }
-    updateContainerConfigJson(agentGroup.id, 'packages_npm', existing);
-  }
-
-  const pkgs = [
-    ...((payload.apt as string[] | undefined) || []),
-    ...((payload.npm as string[] | undefined) || []),
-  ].join(', ');
-  log.info('Package install approved', { agentGroupId: session.agent_group_id, userId });
-  try {
-    await buildAgentGroupImage(session.agent_group_id);
-    writeSessionMessage(session.agent_group_id, session.id, {
-      id: `appr-note-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      kind: 'chat',
-      timestamp: new Date().toISOString(),
-      platformId: session.agent_group_id,
-      channelType: 'agent',
-      threadId: null,
-      content: JSON.stringify({
-        text: `Packages installed (${pkgs}) and container rebuilt. Verify the new packages are available (e.g. run them or check versions) and report the result to the user.`,
-        sender: 'system',
-        senderId: 'system',
-      }),
-      onWake: 1,
-    });
-    killContainer(session.id, 'rebuild applied', () => {
-      const s = getSession(session.id);
-      if (s) wakeContainer(s);
-    });
-    log.info('Container rebuild completed (bundled with install)', { agentGroupId: session.agent_group_id });
-  } catch (e) {
-    notify(
-      `Packages added to config (${pkgs}) but rebuild failed: ${e instanceof Error ? e.message : String(e)}. Tell the user — an admin will need to retry the install_packages request or inspect the build logs.`,
-    );
-    log.error('Bundled rebuild failed after install approval', { agentGroupId: session.agent_group_id, err: e });
-  }
+export const applyInstallPackages: ApprovalHandler = async ({ session, userId, notify }) => {
+  // Docker-free build: there is no per-agent image to rebuild. The container
+  // tool no longer emits this action, but the handler stays registered in case
+  // a legacy pending row resolves — just inform the agent.
+  log.info('install_packages approved but unsupported in Docker-free build', {
+    agentGroupId: session.agent_group_id,
+    userId,
+  });
+  notify(
+    'Package self-install is unavailable in the Docker-free build (no per-agent image to rebuild). ' +
+      'Ask an operator to install the apt/npm packages on the host, then restart the group.',
+  );
 };
 
 export const applyAddMcpServer: ApprovalHandler = async ({ session, payload, userId, notify }) => {

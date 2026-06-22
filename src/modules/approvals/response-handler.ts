@@ -1,13 +1,10 @@
 /**
  * Handle an admin's response to an approval card.
  *
- * Two categories of pending_approvals rows exist:
- *   1. Module-initiated actions — the module called `requestApproval()` with
- *      some free-form `action` string and registered a handler via
- *      `registerApprovalHandler(action, handler)`. On approve, we look up the
- *      handler and call it; on reject, we notify the agent and move on.
- *   2. OneCLI credential approvals (`action = 'onecli_credential'`). Resolved
- *      via an in-memory Promise — see onecli-approvals.ts.
+ * Module-initiated actions — the module called `requestApproval()` with some
+ * free-form `action` string and registered a handler via
+ * `registerApprovalHandler(action, handler)`. On approve, we look up the handler
+ * and call it; on reject, we notify the agent and move on.
  *
  * The response handler is registered via core's `registerResponseHandler`;
  * core iterates handlers and the first one to return `true` claims the response.
@@ -19,7 +16,6 @@ import { log } from '../../log.js';
 import { writeSessionMessage } from '../../session-manager.js';
 import type { PendingApproval } from '../../types.js';
 import { hasAdminPrivilege, isGlobalAdmin, isOwner } from '../permissions/db/user-roles.js';
-import { ONECLI_ACTION, resolveOneCLIApproval } from './onecli-approvals.js';
 import { getApprovalHandler, notifyApprovalResolved } from './primitive.js';
 
 export async function handleApprovalsResponse(payload: ResponsePayload): Promise<boolean> {
@@ -33,16 +29,6 @@ export async function handleApprovalsResponse(payload: ResponsePayload): Promise
       userId: payload.userId,
       channelType: payload.channelType,
     });
-    return true;
-  }
-
-  if (approval.action === ONECLI_ACTION) {
-    if (resolveOneCLIApproval(payload.questionId, payload.value)) {
-      return true;
-    }
-    // Row exists but the in-memory resolver is gone (timer fired or the process
-    // was in a weird state). Nothing to do — just drop the row.
-    deletePendingApproval(payload.questionId);
     return true;
   }
 

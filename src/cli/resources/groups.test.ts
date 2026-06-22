@@ -19,7 +19,6 @@ vi.mock('../../container-runner.js', () => ({
   isContainerRunning: vi.fn().mockReturnValue(false),
   getActiveContainerCount: vi.fn().mockReturnValue(0),
   killContainer: vi.fn(),
-  buildAgentGroupImage: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock('../../config.js', async () => {

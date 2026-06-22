@@ -1,3 +1,4 @@
+import { execSync } from 'child_process';
 import os from 'os';
 import path from 'path';
 
@@ -38,6 +39,27 @@ export const ONECLI_API_KEY = process.env.ONECLI_API_KEY || envConfig.ONECLI_API
 export const MAX_MESSAGES_PER_PROMPT = Math.max(1, parseInt(process.env.MAX_MESSAGES_PER_PROMPT || '10', 10) || 10);
 export const IDLE_TIMEOUT = parseInt(process.env.IDLE_TIMEOUT || '1800000', 10); // 30min default — how long to keep container alive after last result
 export const MAX_CONCURRENT_CONTAINERS = Math.max(1, parseInt(process.env.MAX_CONCURRENT_CONTAINERS || '5', 10) || 5);
+
+// --- Docker-free host-subprocess runtime ---
+// Agents run as plain host subprocesses (no Docker). The runner is launched
+// with Bun directly against the agent-runner source.
+export const BUN_BIN = process.env.NANOCLAW_BUN_BIN || 'bun';
+export const AGENT_RUNNER_ENTRY = path.resolve(PROJECT_ROOT, 'container', 'agent-runner', 'src', 'index.ts');
+
+/**
+ * Resolve the `claude` executable the agent-runner's Claude provider spawns.
+ * Honors NANOCLAW_CLAUDE_EXECUTABLE, else falls back to whatever `claude` is on
+ * PATH. Returns undefined if not found — the agent-runner then relies on the
+ * SDK's bundled CLI (and the startup auth log surfaces a missing credential).
+ */
+export function resolveClaudeExecutable(): string | undefined {
+  if (process.env.NANOCLAW_CLAUDE_EXECUTABLE) return process.env.NANOCLAW_CLAUDE_EXECUTABLE;
+  try {
+    return execSync('command -v claude', { encoding: 'utf-8' }).trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 function escapeRegex(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
