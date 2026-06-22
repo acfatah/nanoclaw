@@ -84,8 +84,17 @@ const statementHandler: ProxyHandler<Record<string | symbol, unknown>> = {
     if (typeof prop === 'string' && BIND_METHODS.has(prop)) {
       const method = target[prop];
       if (typeof method === 'function') {
-        return (...args: unknown[]) =>
-          (method as (...a: unknown[]) => unknown).apply(target, prefixNamedParams(args));
+        const call = (method as (...a: unknown[]) => unknown).bind(target);
+        // bun:sqlite's .get() returns null for no-row; better-sqlite3 returned
+        // undefined. Normalize so existing `=== undefined` / `?? x` / toBeUndefined
+        // call sites keep their semantics. (.get() never yields a real null row.)
+        if (prop === 'get') {
+          return (...args: unknown[]) => {
+            const row = call(...prefixNamedParams(args));
+            return row === null ? undefined : row;
+          };
+        }
+        return (...args: unknown[]) => call(...prefixNamedParams(args));
       }
     }
     const value = Reflect.get(target, prop, target);
