@@ -7,30 +7,33 @@ import { log } from './log.js';
 import { providerProvidesAgentSurfaces } from './providers/provider-container-registry.js';
 import type { AgentGroup } from './types.js';
 
-const DEFAULT_SETTINGS_JSON =
-  JSON.stringify(
-    {
-      env: {
-        CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '1',
-        CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: '1',
-        CLAUDE_CODE_DISABLE_AUTO_MEMORY: '0',
+/**
+ * PreCompact hook command — runs the agent-runner's compact-instructions script
+ * with Bun, by its real host path (Docker-free: no `/app` mount). Resolved at
+ * call time so tests can swap cwd.
+ */
+function preCompactCommand(): string {
+  return `bun ${path.join(process.cwd(), 'container', 'agent-runner', 'src', 'compact-instructions.ts')}`;
+}
+
+function buildDefaultSettings(): string {
+  return (
+    JSON.stringify(
+      {
+        env: {
+          CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '1',
+          CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: '1',
+          CLAUDE_CODE_DISABLE_AUTO_MEMORY: '0',
+        },
+        hooks: {
+          PreCompact: [{ hooks: [{ type: 'command', command: preCompactCommand() }] }],
+        },
       },
-      hooks: {
-        PreCompact: [
-          {
-            hooks: [
-              {
-                type: 'command',
-                command: 'bun /app/src/compact-instructions.ts',
-              },
-            ],
-          },
-        ],
-      },
-    },
-    null,
-    2,
-  ) + '\n';
+      null,
+      2,
+    ) + '\n'
+  );
+}
 
 /**
  * Initialize the on-disk filesystem state for an agent group. Idempotent —
@@ -120,7 +123,7 @@ export function initGroupFilesystem(
 
     const settingsFile = path.join(claudeDir, 'settings.json');
     if (!fs.existsSync(settingsFile)) {
-      fs.writeFileSync(settingsFile, DEFAULT_SETTINGS_JSON);
+      fs.writeFileSync(settingsFile, buildDefaultSettings());
       initialized.push('settings.json');
     } else {
       ensurePreCompactHook(settingsFile, initialized);
@@ -145,8 +148,6 @@ export function initGroupFilesystem(
   }
 }
 
-const PRE_COMPACT_COMMAND = 'bun /app/src/compact-instructions.ts';
-
 /**
  * Patch an existing settings.json to add the PreCompact hook if missing.
  * Runs on every group init so pre-existing groups pick up the hook.
@@ -156,15 +157,15 @@ function ensurePreCompactHook(settingsFile: string, initialized: string[]): void
     const raw = fs.readFileSync(settingsFile, 'utf-8');
     const settings = JSON.parse(raw);
 
-    // Check if there's already a PreCompact hook with our command.
+    // Check if there's already a PreCompact hook running compact-instructions.
     const existing = settings.hooks?.PreCompact as unknown[] | undefined;
-    if (existing && JSON.stringify(existing).includes(PRE_COMPACT_COMMAND)) return;
+    if (existing && JSON.stringify(existing).includes('compact-instructions.ts')) return;
 
     // Add the hook, preserving existing hooks.
     if (!settings.hooks) settings.hooks = {};
     if (!settings.hooks.PreCompact) settings.hooks.PreCompact = [];
     settings.hooks.PreCompact.push({
-      hooks: [{ type: 'command', command: PRE_COMPACT_COMMAND }],
+      hooks: [{ type: 'command', command: preCompactCommand() }],
     });
 
     fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2) + '\n');

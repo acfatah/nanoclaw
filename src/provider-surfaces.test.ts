@@ -22,7 +22,7 @@ vi.mock('./log.js', () => ({
   },
 }));
 
-import { buildMounts } from './container-runner.js';
+import { computePaths } from './container-runner.js';
 import { closeDb, createAgentGroup, initTestDb, runMigrations } from './db/index.js';
 import { ensureContainerConfig } from './db/container-configs.js';
 import { initGroupFilesystem } from './group-init.js';
@@ -146,50 +146,37 @@ describe('initGroupFilesystem deferred seed (.seed.md)', () => {
   });
 });
 
-describe('buildMounts agent surfaces', () => {
-  it('mounts the default surfaces for an unregistered provider (today’s behavior)', () => {
+describe('computePaths agent surfaces', () => {
+  it('resolves default surfaces (claude config + shared skills + composed doc)', () => {
     const ag = group('ag-mounts-default', 'mounts-default');
     createAgentGroup(ag);
     ensureContainerConfig(ag.id);
     initGroupFilesystem(ag, {});
 
-    const mounts = buildMounts(ag, session('s1', ag.id), containerConfig(), 'claude', {});
+    const paths = computePaths(ag, session('s1', ag.id), containerConfig(), 'claude', {});
 
-    const byContainerPath = new Map(mounts.map((m) => [m.containerPath, m]));
-    expect(byContainerPath.has('/home/node/.claude')).toBe(true);
-    expect(byContainerPath.has('/app/CLAUDE.md')).toBe(true);
-    expect(byContainerPath.has('/workspace/agent/CLAUDE.md')).toBe(true);
+    // defaultSurfaces: per-group Claude config dir is wired; core dirs resolved.
+    expect(paths.claudeConfigDir).toBeTruthy();
+    expect(paths.workspaceDir).toContain(path.join('v2-sessions', ag.id));
+    expect(paths.agentDir).toBe(path.join(GROUPS_DIR, ag.folder));
     // Composer ran: the generated project doc exists on disk.
     expect(fs.existsSync(path.join(GROUPS_DIR, ag.folder, 'CLAUDE.md'))).toBe(true);
   });
 
-  it('suppresses the default surfaces and keeps contributed mounts for a surfaces-providing provider', () => {
+  it('suppresses the default surfaces for a surfaces-providing provider', () => {
     const ag = group('ag-mounts-surfy', 'mounts-surfy');
     createAgentGroup(ag);
     ensureContainerConfig(ag.id);
     initGroupFilesystem(ag, { provider: 'surfaces-test-provider' });
 
-    const contributed = {
-      mounts: [
-        {
-          hostPath: path.join(GROUPS_DIR, ag.folder),
-          containerPath: '/workspace/agent/OWN-DOC.md',
-          readonly: true,
-        },
-      ],
-    };
-    const mounts = buildMounts(ag, session('s2', ag.id), containerConfig(), 'surfaces-test-provider', contributed);
+    const paths = computePaths(ag, session('s2', ag.id), containerConfig(), 'surfaces-test-provider', {});
 
-    const containerPaths = mounts.map((m) => m.containerPath);
-    expect(containerPaths).not.toContain('/home/node/.claude');
-    expect(containerPaths).not.toContain('/app/CLAUDE.md');
-    expect(containerPaths).not.toContain('/workspace/agent/CLAUDE.md');
+    // No Claude config dir for a provider that owns its own surfaces.
+    expect(paths.claudeConfigDir).toBeUndefined();
     // Composer did NOT run for this group.
     expect(fs.existsSync(path.join(GROUPS_DIR, ag.folder, 'CLAUDE.md'))).toBe(false);
-    // Core mounts and the provider's own contribution are intact.
-    expect(containerPaths).toContain('/workspace');
-    expect(containerPaths).toContain('/workspace/agent');
-    expect(containerPaths).toContain('/app/src');
-    expect(containerPaths).toContain('/workspace/agent/OWN-DOC.md');
+    // Core paths still resolved.
+    expect(paths.workspaceDir).toBeTruthy();
+    expect(paths.agentDir).toBe(path.join(GROUPS_DIR, ag.folder));
   });
 });
