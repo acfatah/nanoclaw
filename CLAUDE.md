@@ -53,7 +53,7 @@ Exactly one writer per file — no cross-mount lock contention. Heartbeat is a f
 
 `data/v2.db` holds everything that isn't per-session: users, user_roles, agent_groups, messaging_groups, wiring, pending_approvals, user_dms, chat_sdk_* (for the Chat SDK bridge), schema_version. Migrations live at `src/db/migrations/`.
 
-For ad-hoc queries from skills or scripts, use the in-tree wrapper rather than the `sqlite3` CLI: `pnpm exec tsx scripts/q.ts <db> "<sql>"`. The host setup intentionally avoids depending on the `sqlite3` binary (`setup/verify.ts:5`); the wrapper goes through the `better-sqlite3` dep that setup already installs and verifies. Default-output format matches `sqlite3 -list` (pipe-separated, no header) so existing skill text reads identically.
+For ad-hoc queries from skills or scripts, use the in-tree wrapper rather than the `sqlite3` CLI: `bun scripts/q.ts <db> "<sql>"` (it imports `bun:sqlite`, so it must run under Bun, not Node/tsx). The host setup intentionally avoids depending on the `sqlite3` binary (`setup/verify.ts:5`); the wrapper goes through Bun's built-in `bun:sqlite`. Default-output format matches `sqlite3 -list` (pipe-separated, no header) so existing skill text reads identically.
 
 ## Key Files
 
@@ -274,6 +274,7 @@ This project uses pnpm with `minimumReleaseAge: 4320` (3 days) in `pnpm-workspac
 | [docs/setup-wiring.md](docs/setup-wiring.md) | What's wired, what's open in the setup flow |
 | [docs/architecture-diagram.md](docs/architecture-diagram.md) | Diagram version of the architecture |
 | [docs/build-and-runtime.md](docs/build-and-runtime.md) | Runtime split (Node host + Bun container), lockfiles, image build surface, CI, key invariants |
+| [docs/prerequisites.md](docs/prerequisites.md) | Docker-free Ubuntu 24.04 prerequisites — runtimes, apt packages, pinned CLIs, auth, env (installed by `setup/install-prereqs.sh`) |
 | [docs/v1-to-v2-changes.md](docs/v1-to-v2-changes.md) | v1→v2 architecture diff — vocabulary for where v1 things moved |
 | [docs/migration-dev.md](docs/migration-dev.md) | Migration development guide — testing, debugging, dev loop |
 | [docs/provider-migration.md](docs/provider-migration.md) | Switching a live agent group between providers (e.g. Claude → Codex) — what carries over, rollback |
@@ -285,9 +286,20 @@ This project uses pnpm with `minimumReleaseAge: 4320` (3 days) in `pnpm-workspac
 
 The container buildkit caches the build context aggressively. `--no-cache` alone does NOT invalidate COPY steps — the builder's volume retains stale files. To force a truly clean rebuild, prune the builder then re-run `./container/build.sh`.
 
-## Container Runtime (Bun)
+## Runtime (Bun, Docker-free)
 
-The agent container runs on **Bun**; the host runs on **Node** (pnpm). They communicate only via session DBs — no shared modules. Details and rationale: [docs/build-and-runtime.md](docs/build-and-runtime.md).
+This build runs **without Docker**: each session's agent-runner is a plain Bun
+subprocess on the host (`src/process-runner.ts`), not a container. The **host
+also runs on Bun** now (`bun run src/index.ts`) using the built-in `bun:sqlite`
+(no `better-sqlite3` native addon); **pnpm + Node stay** as the host package
+manager and for the global CLIs (claude-code, agent-browser, vercel). Host and
+agent still communicate only via the two session DBs. Prerequisites + install:
+[docs/prerequisites.md](docs/prerequisites.md) (`setup/install-prereqs.sh`).
+
+Note: much of the Docker/container vocabulary elsewhere in this file and under
+`docs/` predates the Docker removal and is being reconciled — treat
+[docs/prerequisites.md](docs/prerequisites.md) and `src/process-runner.ts` /
+`src/container-runner.ts` as authoritative for how agents run.
 
 **Gotchas — trigger + action:**
 
@@ -301,16 +313,15 @@ The agent container runs on **Bun**; the host runs on **Node** (pnpm). They comm
 
 ## CJK font support
 
-Agent containers ship without CJK fonts by default (~200MB saved). If you notice signals the user works with Chinese/Japanese/Korean content — conversing in CJK, CJK timezone (e.g., `Asia/Tokyo`, `Asia/Shanghai`, `Asia/Seoul`, `Asia/Taipei`, `Asia/Hong_Kong`), system locale hint, or mentions of needing to render CJK in screenshots/PDFs/scraped pages — offer to enable it:
+The host ships without CJK fonts by default (~200MB saved). If you notice signals the user works with Chinese/Japanese/Korean content — conversing in CJK, CJK timezone (e.g., `Asia/Tokyo`, `Asia/Shanghai`, `Asia/Seoul`, `Asia/Taipei`, `Asia/Hong_Kong`), system locale hint, or mentions of needing to render CJK in screenshots/PDFs/scraped pages — offer to enable it. This build is Docker-free, so CJK fonts are a host apt package, not an image build-arg:
 
 ```bash
 # Ensure .env has INSTALL_CJK_FONTS=true (overwrite or append)
 grep -q '^INSTALL_CJK_FONTS=' .env && sed -i.bak 's/^INSTALL_CJK_FONTS=.*/INSTALL_CJK_FONTS=true/' .env && rm -f .env.bak || echo 'INSTALL_CJK_FONTS=true' >> .env
 
-# Rebuild and restart so new sessions pick up the new image
-./container/build.sh
-launchctl kickstart -k gui/$(id -u)/com.nanoclaw   # macOS
-# systemctl --user restart nanoclaw                # Linux
+# Re-run the prereqs installer (installs fonts-noto-cjk) and restart the service
+bash setup/install-prereqs.sh
+systemctl --user restart nanoclaw   # Linux (systemd)
 ```
 
-`container/build.sh` reads `INSTALL_CJK_FONTS` from `.env` and passes it through as a Docker build-arg. Without CJK fonts, Chromium-rendered screenshots and PDFs containing CJK text show tofu (empty rectangles) instead of characters.
+`setup/install-prereqs.sh` reads `INSTALL_CJK_FONTS` from `.env` and `apt-get install`s `fonts-noto-cjk`. Fonts are process-global on the host, so a running agent picks them up on its next Chromium launch. Without CJK fonts, Chromium-rendered screenshots and PDFs containing CJK text show tofu (empty rectangles) instead of characters.
