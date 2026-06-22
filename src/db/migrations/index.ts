@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3';
+import type { Database } from '../sqlite.js';
 
 import { log } from '../../log.js';
 import { migration001 } from './001-initial.js';
@@ -21,7 +21,7 @@ import { migration018 } from './018-approvals-approver-user-id.js';
 export interface Migration {
   version: number;
   name: string;
-  up: (db: Database.Database) => void;
+  up: (db: Database) => void;
   /**
    * Run with foreign_keys=OFF. Required for table recreates (SQLite can't
    * drop a table-level UNIQUE without DROP+RENAME, and DROP fails FK
@@ -65,7 +65,7 @@ interface FkViolation {
 const fkIdentity = (v: FkViolation): string =>
   JSON.stringify({ table: v.table, rowid: v.rowid, parent: v.parent, fkid: v.fkid });
 
-export function runMigrations(db: Database.Database, list: Migration[] = migrations): void {
+export function runMigrations(db: Database, list: Migration[] = migrations): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS schema_version (
       version INTEGER PRIMARY KEY,
@@ -94,7 +94,7 @@ export function runMigrations(db: Database.Database, list: Migration[] = migrati
     // The pragma must be toggled OUTSIDE the transaction (it's a silent
     // no-op inside one); foreign_key_check runs INSIDE so a violating
     // recreate rolls back atomically with nothing committed.
-    if (m.disableForeignKeys) db.pragma('foreign_keys = OFF');
+    if (m.disableForeignKeys) db.exec('PRAGMA foreign_keys = OFF');
     try {
       db.transaction(() => {
         // Snapshot violations BEFORE up() runs: live DBs can carry latent
@@ -104,11 +104,11 @@ export function runMigrations(db: Database.Database, list: Migration[] = migrati
         // on pre-existing ones would crash-loop the host at every boot
         // (runMigrations runs on startup) until manual DB surgery.
         const preexisting = m.disableForeignKeys
-          ? new Set((db.pragma('foreign_key_check') as FkViolation[]).map(fkIdentity))
+          ? new Set((db.prepare('PRAGMA foreign_key_check').all() as FkViolation[]).map(fkIdentity))
           : null;
         m.up(db);
         if (m.disableForeignKeys && preexisting) {
-          const violations = db.pragma('foreign_key_check') as FkViolation[];
+          const violations = db.prepare('PRAGMA foreign_key_check').all() as FkViolation[];
           const introduced = violations.filter((v) => !preexisting.has(fkIdentity(v)));
           const carried = violations.length - introduced.length;
           if (carried > 0) {
@@ -131,7 +131,7 @@ export function runMigrations(db: Database.Database, list: Migration[] = migrati
         );
       })();
     } finally {
-      if (m.disableForeignKeys) db.pragma('foreign_keys = ON');
+      if (m.disableForeignKeys) db.exec('PRAGMA foreign_keys = ON');
     }
     log.info('Migration applied', { name: m.name });
   }

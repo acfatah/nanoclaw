@@ -6,7 +6,7 @@
  */
 import crypto from 'crypto';
 
-import type Database from 'better-sqlite3';
+import type { Database } from './db/sqlite.js';
 import type { StateAdapter, QueueEntry } from 'chat';
 
 import { getDb } from './db/connection.js';
@@ -18,7 +18,7 @@ interface Lock {
 }
 
 export class SqliteStateAdapter implements StateAdapter {
-  private db!: Database.Database;
+  private db!: Database;
 
   /**
    * namespace = adapter-instance name; undefined ⇒ legacy unprefixed keys.

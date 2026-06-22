@@ -5,7 +5,7 @@
  * the delivery poll picks it up and calls this handler. We dispatch
  * the command and write the response back to inbound.db.
  */
-import type Database from 'better-sqlite3';
+import type { Database } from '../db/sqlite.js';
 
 import { registerDeliveryAction } from '../delivery.js';
 import { insertMessage } from '../db/session-db.js';

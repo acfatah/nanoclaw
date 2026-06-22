@@ -17,7 +17,7 @@
  *   - sender_scope: 'known' when response_scope was 'allowlisted', 'all' otherwise
  *   - ignored_message_policy: 'drop' (conservative default; no old-schema analog)
  */
-import type Database from 'better-sqlite3';
+import type { Database } from '../sqlite.js';
 import type { Migration } from './index.js';
 
 import { log } from '../../log.js';
@@ -64,7 +64,7 @@ function backfill(row: LegacyRow): {
 export const migration010: Migration = {
   version: 10,
   name: 'engage-modes',
-  up: (db: Database.Database) => {
+  up: (db: Database) => {
     // Add the four new columns alongside the existing two. SQLite ALTER ADD
     // is cheap and non-rewriting.
     db.exec(`
@@ -91,8 +91,8 @@ export const migration010: Migration = {
       update.run(v.engage_mode, v.engage_pattern, v.sender_scope, v.ignored_message_policy, row.id);
     }
 
-    // Drop the legacy columns. DROP COLUMN requires SQLite 3.35+ (2021); our
-    // better-sqlite3 ships a current build.
+    // Drop the legacy columns. DROP COLUMN requires SQLite 3.35+ (2021);
+    // bun:sqlite ships a current SQLite build.
     db.exec(`
       ALTER TABLE messaging_group_agents DROP COLUMN trigger_rules;
       ALTER TABLE messaging_group_agents DROP COLUMN response_scope;

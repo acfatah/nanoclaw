@@ -82,7 +82,7 @@ registerResource({
         const hasAgentDestinations = hasTable(db, 'agent_destinations');
         const hasPendingApprovals = hasTable(db, 'pending_approvals');
 
-        // FK-ordered cascade. Single sync transaction — better-sqlite3 rolls
+        // FK-ordered cascade. Single sync transaction — bun:sqlite rolls
         // back the whole thing if any statement throws (e.g. an FK constraint
         // we missed), so the central DB stays consistent. The `removed` counts
         // are sourced from each DELETE's `changes` so they describe exactly

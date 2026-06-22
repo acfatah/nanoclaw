@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3';
+import type { Database } from '../sqlite.js';
 
 import type { Migration } from './index.js';
 
@@ -6,7 +6,7 @@ import type { Migration } from './index.js';
 export const migration017: Migration = {
   version: 17,
   name: 'agent-message-policies',
-  up(db: Database.Database) {
+  up(db: Database) {
     db.exec(`
       CREATE TABLE agent_message_policies (
         from_agent_group_id TEXT NOT NULL REFERENCES agent_groups(id),

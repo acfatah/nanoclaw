@@ -26,7 +26,7 @@
  *        → kill + reset this message + tries++. Semantics: "container
  *        claimed a message and went quiet past tolerance since the claim."
  */
-import type Database from 'better-sqlite3';
+import type { Database } from './db/sqlite.js';
 import fs from 'fs';
 
 import { ensureEgressNetwork } from './egress-lockdown.js';
@@ -162,8 +162,8 @@ async function sweepSession(session: Session): Promise<void> {
   const inPath = inboundDbPath(agentGroup.id, session.id);
   if (!fs.existsSync(inPath)) return;
 
-  let inDb: Database.Database;
-  let outDb: Database.Database | null = null;
+  let inDb: Database;
+  let outDb: Database | null = null;
   try {
     inDb = openInboundDb(agentGroup.id, session.id);
   } catch {
@@ -243,8 +243,8 @@ function bashTimeoutMs(state: ContainerState | null): number | null {
 }
 
 function enforceRunningContainerSla(
-  inDb: Database.Database,
-  outDb: Database.Database,
+  inDb: Database,
+  outDb: Database,
   session: Session,
   agentGroupId: string,
 ): void {
@@ -279,8 +279,8 @@ function enforceRunningContainerSla(
 }
 
 export function _resetStuckProcessingRowsForTesting(
-  inDb: Database.Database,
-  outDb: Database.Database,
+  inDb: Database,
+  outDb: Database,
   session: Session,
   reason: string,
 ): void {
@@ -288,11 +288,11 @@ export function _resetStuckProcessingRowsForTesting(
 }
 
 function resetStuckProcessingRows(
-  inDb: Database.Database,
-  outDb: Database.Database,
+  inDb: Database,
+  outDb: Database,
   session: Session,
   reason: string,
-  writableOutDb?: Database.Database,
+  writableOutDb?: Database,
 ): void {
   const claims = getProcessingClaims(outDb);
   const now = Date.now();
@@ -330,7 +330,7 @@ function resetStuckProcessingRows(
   // freshly respawned container is stuck, and SIGKILL it before its
   // agent-runner has a chance to run clearStaleProcessingAcks() on startup.
   const ownsDb = !writableOutDb;
-  let useDb: Database.Database | null = writableOutDb ?? null;
+  let useDb: Database | null = writableOutDb ?? null;
   try {
     if (!useDb) useDb = openOutboundDbRw(session.agent_group_id, session.id);
     const cleared = deleteOrphanProcessingClaims(useDb);
