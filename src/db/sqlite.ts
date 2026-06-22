@@ -57,12 +57,7 @@ export interface Database {
  * other shape (no args, scalars, varargs, an array) is returned verbatim.
  */
 function prefixNamedParams(args: unknown[]): unknown[] {
-  if (
-    args.length === 1 &&
-    args[0] !== null &&
-    typeof args[0] === 'object' &&
-    !Array.isArray(args[0])
-  ) {
+  if (args.length === 1 && args[0] !== null && typeof args[0] === 'object' && !Array.isArray(args[0])) {
     const obj = args[0] as Record<string, unknown>;
     const out: Record<string, unknown> = {};
     for (const key of Object.keys(obj)) {
