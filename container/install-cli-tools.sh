@@ -31,5 +31,7 @@ export NPM_CONFIG_USERCONFIG="$NPMRC"
 # shellcheck disable=SC2046
 set -- $(node -e 'require(process.argv[1]).forEach((t) => console.log(t.name + "@" + t.version))' "$MANIFEST")
 if [ "$#" -gt 0 ]; then
-  pnpm install -g "$@"
+  # append-only reporter so progress shows as log lines (not an in-place spinner
+  # that looks frozen in non-TTY / WSL2 terminals).
+  pnpm install -g --reporter=append-only "$@"
 fi

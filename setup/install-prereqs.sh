@@ -100,9 +100,19 @@ export PNPM_HOME="${PNPM_HOME:-$HOME/.local/share/pnpm}"
 mkdir -p "$PNPM_HOME"
 export PATH="$PNPM_HOME:$PATH"
 mkdir -p "$HOME/.config/nanoclaw"
-bash "$PROJECT_ROOT/container/install-cli-tools.sh" \
-  "$PROJECT_ROOT/container/cli-tools.json" \
-  "$HOME/.config/nanoclaw/cli-tools.npmrc"
+# Robustness: pnpm's default 16 parallel fetches can stall mid-download over
+# WSL2 / flaky NAT networking (symptom: a frozen "downloaded N, added 0").
+export npm_config_network_concurrency="${PNPM_NETWORK_CONCURRENCY:-4}"
+export npm_config_fetch_retries="${PNPM_FETCH_RETRIES:-5}"
+# Run the global install from a neutral dir so `pnpm install -g` does NOT inherit
+# THIS repo's pnpm-workspace.yaml (minimumReleaseAge: 4320 = the 3-day supply-chain
+# gate). A global install of deliberately-pinned CLIs shouldn't be held to that
+# gate — applying it forces pnpm to fetch full publish-time metadata for every
+# package on a fresh store, which is the slow/stalled phase. The Dockerfile
+# avoids this by installing from /app (no workspace config); mirror that here.
+( cd /tmp && bash "$PROJECT_ROOT/container/install-cli-tools.sh" \
+    "$PROJECT_ROOT/container/cli-tools.json" \
+    "$HOME/.config/nanoclaw/cli-tools.npmrc" )
 hash -r 2>/dev/null || true
 
 CLAUDE_BIN="$(command -v claude || true)"
